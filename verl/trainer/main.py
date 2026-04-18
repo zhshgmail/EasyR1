@@ -110,6 +110,13 @@ def main():
                 "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False",
                 "CUDA_DEVICE_MAX_CONNECTIONS": "1",
                 "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+                # Ray 2.55+ clears *_VISIBLE_DEVICES env vars when an actor is
+                # spawned with num_gpus=0/None (which is our case before we
+                # explicitly claim NPU via the `resources` option). That clearing
+                # blinds torch_npu: ASCEND_RT_VISIBLE_DEVICES becomes "", so
+                # torch.npu.is_available() returns False inside the actor. Turn
+                # the override off so actors inherit our visibility list verbatim.
+                "RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO": "0",
             }
         }
         # Ray auto-detects CUDA GPUs but not Ascend NPU. On NPU we register
