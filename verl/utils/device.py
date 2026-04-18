@@ -54,3 +54,14 @@ def get_visible_devices_env() -> str:
 def get_dist_backend() -> str:
     """torch.distributed backend name matching the active accelerator."""
     return "hccl" if is_npu_available() else "nccl"
+
+
+@lru_cache(maxsize=1)
+def get_default_attn_implementation() -> str:
+    """HuggingFace `attn_implementation` name for the active accelerator.
+
+    On NPU, flash-attn's CUDA kernels are unavailable, so we default to SDPA
+    (torch.nn.functional.scaled_dot_product_attention), which torch_npu
+    dispatches to NPU kernels. On CUDA, keep flash_attention_2.
+    """
+    return "sdpa" if is_npu_available() else "flash_attention_2"

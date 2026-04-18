@@ -14,8 +14,8 @@
 
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
+from ..utils.device import is_npu_available
 from ..utils.py_functional import is_transformers_version_greater_than
-from .transformers.flash_attention_utils import flash_attention_forward
 
 
 SUPPORTED_MODEL_TYPE = (
@@ -40,6 +40,19 @@ QWEN3_VL_MODELS = ("qwen3_vl", "qwen3_vl_moe")
 def apply_ulysses_patch(model_type: str) -> None:
     if not is_transformers_version_greater_than("4.54.0"):
         raise RuntimeError("Only support transformers >= 4.54.0.")
+
+    if is_npu_available():
+        # The ulysses SP attention forward at models/transformers/flash_attention_utils.py
+        # calls flash_attn_varlen_func from the flash-attn package, which is CUDA-only.
+        # Out of v1 scope for NPU — the caller should set padding_free=False. See
+        # repo/docs/design.md §1.4 v1 scope.
+        raise NotImplementedError(
+            "ulysses sequence parallelism requires flash-attn which is CUDA-only; "
+            "set padding_free=False to run on NPU, or disable ulysses."
+        )
+
+    # Import lazily so the flash-attn dependency isn't triggered until we actually patch.
+    from .transformers.flash_attention_utils import flash_attention_forward
 
     if model_type in SUPPORTED_MODEL_TYPE:
         ALL_ATTENTION_FUNCTIONS["flash_attention_2"] = flash_attention_forward

@@ -48,6 +48,10 @@ class ModelConfig:
     trust_remote_code: bool = True
     freeze_vision_tower: bool = False
     lora: LoraConfig = field(default_factory=LoraConfig)
+    # HuggingFace attn_implementation name. When None, resolved at runtime from the
+    # active accelerator: "flash_attention_2" on CUDA, "sdpa" on NPU (see
+    # verl/utils/device.py:get_default_attn_implementation).
+    attn_implementation: Optional[str] = None
 
     def post_init(self):
         if self.tokenizer_path is None:
