@@ -17,10 +17,18 @@ from typing import List
 
 from msgspec import field
 from packaging import version as vs
-from vllm.lora.models import LoRAModel
 from vllm.lora.request import LoRARequest
-from vllm.lora.utils import get_adapter_absolute_path
-from vllm.lora.worker_manager import LRUCacheWorkerLoRAManager
+
+
+# vllm.lora.models vs vllm.lora.lora_model: the module path moved in vllm 0.13 as
+# part of a wider refactor (LoRAModel + LoRAModelManager split across two
+# modules). Older vllm exposes LoRAModel under vllm.lora.models; newer builds,
+# including the one that vllm-ascend 0.13.x ships in the verl-8.5.0-a3 image,
+# expose it under vllm.lora.lora_model. Try new first, fall back to old.
+try:
+    from vllm.lora.lora_model import LoRAModel  # vllm >= 0.13
+except ImportError:
+    from vllm.lora.models import LoRAModel  # vllm <= 0.12
 
 
 class TensorLoRARequest(LoRARequest):
@@ -31,6 +39,13 @@ class TensorLoRARequest(LoRARequest):
 class VLLMHijack:
     @staticmethod
     def hijack():
+        # Module-path compat inside the method too: vllm.lora.worker_manager and
+        # vllm.lora.utils stayed in place, but we import them lazily so modules
+        # that merely import this file don't trigger attribute lookups that
+        # might fail under a different vllm build.
+        from vllm.lora.utils import get_adapter_absolute_path
+        from vllm.lora.worker_manager import LRUCacheWorkerLoRAManager
+
         def hijack__load_adapter(self, lora_request: TensorLoRARequest) -> LoRAModel:
             """
             based on vllm.lora.worker_manager.WorkerLoRAManager._load_adapter, support load adapter with lora tensors
