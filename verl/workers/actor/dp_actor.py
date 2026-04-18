@@ -36,10 +36,7 @@ from .base import BasePPOActor
 from .config import ActorConfig
 
 
-try:
-    from flash_attn.bert_padding import index_first_axis, pad_input, rearrange, unpad_input
-except ImportError:
-    pass
+from ...utils.attention_utils import index_first_axis, pad_input, rearrange, unpad_input
 
 
 __all__ = ["DataParallelPPOActor"]
