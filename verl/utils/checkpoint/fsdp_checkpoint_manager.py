@@ -31,6 +31,7 @@ from torch.distributed.checkpoint.state_dict import (
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 from transformers import PreTrainedModel, PreTrainedTokenizer, ProcessorMixin
 
+from ..device import get_device_module, get_device_name
 from .checkpoint_manager import BaseCheckpointManager
 
 
@@ -138,14 +139,14 @@ class FSDPCheckpointManager(BaseCheckpointManager):
             sharded_lora_weights = get_peft_model_state_dict(
                 self.model._fsdp_wrapped_module, state_dict=model_state_dict
             )
-            cuda_device = torch.device("cuda")
+            accel_device = torch.device(get_device_name())
             lora_weights = {
-                name: sharded_weight.to(cuda_device).full_tensor().detach().cpu()
+                name: sharded_weight.to(accel_device).full_tensor().detach().cpu()
                 if isinstance(sharded_weight, DTensor)
                 else sharded_weight.detach().cpu()
                 for name, sharded_weight in sharded_lora_weights.items()
             }
-            torch.cuda.empty_cache()
+            get_device_module().empty_cache()
             if self.rank == 0:
                 save_file(lora_weights, os.path.join(lora_path, "adapter_model.safetensors"))
                 with open(os.path.join(lora_path, "adapter_config.json"), "w", encoding="utf-8") as f:

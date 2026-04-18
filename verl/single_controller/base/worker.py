@@ -129,11 +129,14 @@ class Worker(WorkerHelper):
         self._rank = rank
         self._world_size = world_size
 
-        if "AMD" in torch.cuda.get_device_name():
+        # ROCm/AMD GPU detection; skip entirely on NPU (torch.cuda.get_device_name() would fail there).
+        from ...utils.device import get_device_module, is_npu_available
+
+        if not is_npu_available() and "AMD" in torch.cuda.get_device_name():
             os.environ["CUDA_VISIBLE_DEVICES"] = os.getenv("ROCR_VISIBLE_DEVICES")
             os.environ["LOCAL_RANK"] = os.getenv("RAY_LOCAL_RANK")
             cuda_visible_devices = os.getenv("LOCAL_RANK", "0")
-            torch.cuda.set_device(int(cuda_visible_devices))
+            get_device_module().set_device(int(cuda_visible_devices))
 
         master_addr = os.getenv("MASTER_ADDR")
         master_port = os.getenv("MASTER_PORT")

@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, List, Tuple
 
 import torch
 
+from .device import get_device_module
+
 
 if TYPE_CHECKING:
     from transformers.models.llama.configuration_llama import LlamaConfig
@@ -34,8 +36,8 @@ def get_device_flops(unit: str = "T") -> float:
 
         return number
 
-    device_name = torch.cuda.get_device_name()
-    flops = float("inf")  # INF flops for unkown gpu type
+    device_name = get_device_module().get_device_name()
+    flops = float("inf")  # INF flops for unkown device type
     if "H100" in device_name or "H800" in device_name:
         flops = 989e12
     elif "A100" in device_name or "A800" in device_name:
@@ -48,6 +50,9 @@ def get_device_flops(unit: str = "T") -> float:
         flops = 148e12
     elif "910B" in device_name:
         flops = 354e12
+    elif "910C" in device_name:
+        # TODO: populate Ascend 910C (A3) peak BF16/FP16 flops from spec sheet; MFU stays at inf until then.
+        pass
 
     flops_unit = unit_convert(flops, unit)
     return flops_unit

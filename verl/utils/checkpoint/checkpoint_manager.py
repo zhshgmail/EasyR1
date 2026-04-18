@@ -28,6 +28,8 @@ from filelock import FileLock
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 from transformers import PreTrainedTokenizer, ProcessorMixin
 
+from ..device import get_device_module
+
 
 CHECKPOINT_TRACKER = "checkpoint_tracker.json"
 
@@ -94,7 +96,7 @@ class BaseCheckpointManager(ABC):
     def get_rng_state() -> dict[str, Any]:
         rng_state = {
             "cpu": torch.get_rng_state(),
-            "cuda": torch.cuda.get_rng_state(),
+            "accelerator": get_device_module().get_rng_state(),
             "numpy": np.random.get_state(),
             "random": random.getstate(),
         }
@@ -103,7 +105,10 @@ class BaseCheckpointManager(ABC):
     @staticmethod
     def load_rng_state(rng_state: dict[str, Any]):
         torch.set_rng_state(rng_state["cpu"])
-        torch.cuda.set_rng_state(rng_state["cuda"])
+        # Accept checkpoints saved under the old "cuda" key as well as the new "accelerator" key.
+        accel_state = rng_state.get("accelerator", rng_state.get("cuda"))
+        if accel_state is not None:
+            get_device_module().set_rng_state(accel_state)
         np.random.set_state(rng_state["numpy"])
         random.setstate(rng_state["random"])
 
