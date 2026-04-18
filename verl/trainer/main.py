@@ -117,6 +117,13 @@ def main():
                 # torch.npu.is_available() returns False inside the actor. Turn
                 # the override off so actors inherit our visibility list verbatim.
                 "RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO": "0",
+                # vllm-ascend's NZ (FRACTAL_NZ) weight layout breaks param-sync
+                # during RL training: after the actor writes fresh weights into
+                # the rollout engine, NZ re-packing produces slightly different
+                # numerical values. vllm-ascend itself raises ValueError and
+                # tells you to set this to 0 in RL scenarios. See
+                # https://github.com/vllm-project/vllm-ascend docs.
+                "VLLM_ASCEND_ENABLE_NZ": "0",
             }
         }
         # Ray auto-detects CUDA GPUs but not Ascend NPU. On NPU we register
