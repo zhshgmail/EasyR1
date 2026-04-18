@@ -201,6 +201,13 @@ class FSDPWorker(Worker):
             self.print_rank0(f"Model config: {self.model_config}")
 
         if padding_free:
+            if is_npu_available():
+                # padding_free packs tokens and relies on flash_attn varlen semantics that
+                # SDPA does not provide. The torch_npu npu_fusion_attention op could back
+                # a future NPU varlen path, but that is v2+ scope (see repo/docs/design.md).
+                raise NotImplementedError(
+                    "padding_free=True is not supported on NPU in v1. Set padding_free=False."
+                )
             apply_ulysses_patch(self.model_config.model_type)
             self.print_rank0("Ulysses patch applied!")
 

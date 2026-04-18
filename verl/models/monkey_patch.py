@@ -42,13 +42,15 @@ def apply_ulysses_patch(model_type: str) -> None:
         raise RuntimeError("Only support transformers >= 4.54.0.")
 
     if is_npu_available():
-        # The ulysses SP attention forward at models/transformers/flash_attention_utils.py
-        # calls flash_attn_varlen_func from the flash-attn package, which is CUDA-only.
-        # Out of v1 scope for NPU — the caller should set padding_free=False. See
-        # repo/docs/design.md §1.4 v1 scope.
+        # Defensive backstop. fsdp_workers._build_model_optimizer already rejects the
+        # same combination up front with a config-focused error. If we still land
+        # here on NPU something upstream of us (a new caller?) skipped that check.
+        # The patch registers flash_attention_forward which imports flash_attn_func
+        # from the CUDA-only flash-attn package. Out of v1 scope on NPU. See
+        # repo/docs/design.md §1.4.
         raise NotImplementedError(
-            "ulysses sequence parallelism requires flash-attn which is CUDA-only; "
-            "set padding_free=False to run on NPU, or disable ulysses."
+            "apply_ulysses_patch is unsupported on NPU (requires flash-attn / flash_attn_varlen_func). "
+            "This patch is only reached when padding_free=True; set padding_free=False."
         )
 
     # Import lazily so the flash-attn dependency isn't triggered until we actually patch.
