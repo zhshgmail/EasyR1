@@ -23,6 +23,16 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_ROOT_USER_ACTION=ignore
 ENV HF_HUB_ENABLE_HF_TRANSFER=1
 
+# Repair: the base image ships triton-ascend 3.2.0 but the /usr/local/python3.11.14/
+# lib/python3.11/site-packages/triton tree is missing __init__.py and several top-
+# level modules that torch._inductor.runtime.triton_compat wants to import (Config,
+# triton.compiler.CompiledKernel, triton.runtime.autotuner.OutOfResources, etc.).
+# Symptom: `import torch_npu` raises ImportError via torch's _inductor chain.
+# Reinstall triton-ascend==3.2.0 to restore the package contents (confirmed via the
+# package's own RECORD file listing __init__.py etc).
+RUN pip install --no-cache-dir --force-reinstall --no-deps triton-ascend==3.2.0 || \
+    pip install --no-cache-dir --force-reinstall --no-deps --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi triton-ascend==3.2.0
+
 # EasyR1 source goes here. Build with:
 #   docker build -t easyr1-npu:ascend-port -f Dockerfile.npu .
 # from the EasyR1 repo root (ascend-port branch checked out).
