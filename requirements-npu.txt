@@ -1,0 +1,9 @@
+-r requirements.txt
+# NPU runtime deps are supplied by the verl-A3 base image:
+#   quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest
+# torch_npu, vllm_ascend, triton_ascend, transformers, and all other
+# NPU-specific components are pre-installed there. Do NOT install
+# flash-attn, liger-kernel, or upstream vllm on NPU — they are GPU-only
+# and conflict with the NPU backend.
+#
+# See repo/docs/dep-matrix.md for the full mapping.
