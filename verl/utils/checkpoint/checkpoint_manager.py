@@ -106,9 +106,12 @@ class BaseCheckpointManager(ABC):
     def load_rng_state(rng_state: dict[str, Any]):
         torch.set_rng_state(rng_state["cpu"])
         # Accept checkpoints saved under the old "cuda" key as well as the new "accelerator" key.
-        accel_state = rng_state.get("accelerator", rng_state.get("cuda"))
-        if accel_state is not None:
-            get_device_module().set_rng_state(accel_state)
+        if "accelerator" in rng_state:
+            get_device_module().set_rng_state(rng_state["accelerator"])
+        elif "cuda" in rng_state:
+            get_device_module().set_rng_state(rng_state["cuda"])
+        else:
+            raise KeyError("rng_state missing both 'accelerator' and 'cuda' keys — checkpoint is malformed")
         np.random.set_state(rng_state["numpy"])
         random.setstate(rng_state["random"])
 

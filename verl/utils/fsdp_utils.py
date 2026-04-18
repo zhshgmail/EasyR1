@@ -194,7 +194,7 @@ def load_fsdp_submodule(module: FSDP, empty_cache: bool = True):
             continue
 
         flat_param = handle.flat_param
-        handle.flat_param_to("cuda", non_blocking=True)
+        handle.flat_param_to(get_device_name(), non_blocking=True)
         flat_param._local_shard = flat_param.data
 
     if empty_cache:

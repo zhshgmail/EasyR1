@@ -35,6 +35,10 @@ def get_requires() -> list[str]:
 
 extra_require = {
     "dev": ["pre-commit", "ruff"],
+    # GPU runtime: flash-attn, liger-kernel, and upstream vllm are CUDA-only and live
+    # outside the common requirements so the package can install cleanly on NPU.
+    # Equivalent to `pip install -r requirements-gpu.txt` on top of the base install.
+    "gpu": ["flash-attn>=2.4.3", "liger-kernel", "vllm>=0.8.0"],
 }
 
 

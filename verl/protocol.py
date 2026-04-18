@@ -31,7 +31,7 @@ from tensordict import TensorDict
 from torch.distributed import ProcessGroup
 from torch.utils.data import DataLoader
 
-from .utils.device import get_device_module
+from .utils.device import get_device_module, get_device_name
 from .utils.py_functional import union_two_dict
 
 
@@ -739,7 +739,7 @@ def allgather_dict_tensors(
 def all_gather_data_proto(data: DataProto, size: int, group: ProcessGroup) -> None:
     # Note that this is an inplace operator just like torch.distributed.all_gather
     prev_device = data.batch.device
-    data.batch = data.batch.to(get_device_module().current_device())
+    data.batch = data.batch.to(torch.device(get_device_name(), get_device_module().current_device()))
     data.batch = allgather_dict_tensors(data.batch.contiguous(), size=size, group=group, dim=0)
     data.batch = data.batch.to(prev_device)
     # all gather non_tensor_batch

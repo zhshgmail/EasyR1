@@ -557,7 +557,7 @@ class FSDPWorker(Worker):
         assert self._has_actor
 
         self._process_multi_modal_inputs(data)
-        data = data.to(get_device_module().current_device())
+        data = data.to(torch.device(get_device_name(), get_device_module().current_device()))
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -640,7 +640,7 @@ class FSDPWorker(Worker):
         assert self._has_actor
 
         self._process_multi_modal_inputs(data)
-        data = data.to(get_device_module().current_device())
+        data = data.to(torch.device(get_device_name(), get_device_module().current_device()))
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -676,7 +676,7 @@ class FSDPWorker(Worker):
         adapter_ctx = self.ref_fsdp_module.disable_adapter() if self._is_lora else nullcontext()
 
         self._process_multi_modal_inputs(data)
-        data = data.to(get_device_module().current_device())
+        data = data.to(torch.device(get_device_name(), get_device_module().current_device()))
 
         # the fsdp module is the same as the ref fsdp module when lora is enabled
         if self._use_ref_param_offload or (self._is_lora and self._use_param_offload):
@@ -705,7 +705,7 @@ class FSDPWorker(Worker):
         assert self._has_critic
 
         self._process_multi_modal_inputs(data)
-        data = data.to(get_device_module().current_device())
+        data = data.to(torch.device(get_device_name(), get_device_module().current_device()))
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -727,7 +727,7 @@ class FSDPWorker(Worker):
         assert self._has_critic
 
         self._process_multi_modal_inputs(data)
-        data = data.to(get_device_module().current_device())
+        data = data.to(torch.device(get_device_name(), get_device_module().current_device()))
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
