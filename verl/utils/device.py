@@ -65,3 +65,14 @@ def get_default_attn_implementation() -> str:
     dispatches to NPU kernels. On CUDA, keep flash_attention_2.
     """
     return "sdpa" if is_npu_available() else "flash_attention_2"
+
+
+@lru_cache(maxsize=1)
+def get_ray_resource_name() -> str:
+    """Ray treats CUDA GPUs as the builtin "GPU" resource with `num_gpus`
+    sugar. NPUs don't get that sugar — Ray has to be told about them via
+    the `resources={"NPU": n}` option, and `available_resources()` returns
+    them under the "NPU" key. Use this helper everywhere we talk to Ray
+    about accelerator counts.
+    """
+    return "NPU" if is_npu_available() else "GPU"

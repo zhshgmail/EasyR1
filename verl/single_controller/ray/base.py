@@ -96,9 +96,14 @@ class RayResourcePool(ResourcePool):
             name if name else f"{self.name_prefix}verl_group_{'_'.join([str(count) for count in self._store])}:"
         )
         # print(f"pg_name_prefix = {pg_name_prefix}")
+        from ...utils.device import get_ray_resource_name
+
+        resource_name = get_ray_resource_name()
         pg_scheme = [
             [
-                {"CPU": self.max_colocate_count, "GPU": 1} if self.use_gpu else {"CPU": self.max_colocate_count}
+                {"CPU": self.max_colocate_count, resource_name: 1}
+                if self.use_gpu
+                else {"CPU": self.max_colocate_count}
                 for _ in range(process_count)
             ]
             for process_count in self._store
@@ -196,7 +201,16 @@ class RayClassWithInitArgs(ClassWithInitArgs):
         options.update(self._options)
 
         if use_gpu:
-            options["num_gpus"] = num_gpus
+            # Ray's num_gpus sugar only understands CUDA. For NPU we request the
+            # custom "NPU" resource (registered when ray.init sees --resources
+            # or when placement-group bundles include it). CUDA path unchanged.
+            from ...utils.device import get_ray_resource_name
+
+            resource_name = get_ray_resource_name()
+            if resource_name == "GPU":
+                options["num_gpus"] = num_gpus
+            else:
+                options.setdefault("resources", {})[resource_name] = num_gpus
 
         if len(self._additional_resource) > 1:
             for k, v in self._additional_resource.items():

@@ -108,10 +108,16 @@ class ResourcePoolManager:
 
     def _check_resource_available(self):
         """Check if the resource pool can be satisfied in this ray cluster."""
-        gpus_available = ray.available_resources().get("GPU", 0)
-        gpus_required = self.get_num_gpus()
-        if gpus_available < gpus_required:
-            raise ValueError(f"Total available GPUs {gpus_available} is less than total desired GPUs {gpus_required}.")
+        from ..utils.device import get_ray_resource_name
+
+        resource_name = get_ray_resource_name()
+        resources_available = ray.available_resources().get(resource_name, 0)
+        resources_required = self.get_num_gpus()
+        if resources_available < resources_required:
+            raise ValueError(
+                f"Total available {resource_name}s {resources_available} is less than total desired "
+                f"{resource_name}s {resources_required}."
+            )
 
 
 def apply_kl_penalty(data: DataProto, kl_ctrl: KLController, kl_penalty="kl"):

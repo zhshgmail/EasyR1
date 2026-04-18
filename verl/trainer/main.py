@@ -112,7 +112,18 @@ def main():
                 "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
             }
         }
-        ray.init(runtime_env=runtime_env)
+        # Ray auto-detects CUDA GPUs but not Ascend NPU. On NPU we register
+        # the chips explicitly as the "NPU" custom resource so placement
+        # groups can request them (see verl/single_controller/ray/base.py).
+        init_kwargs = {"runtime_env": runtime_env}
+        from ..utils.device import get_ray_resource_name, is_npu_available
+
+        if is_npu_available():
+            import torch
+
+            n_npu = torch.npu.device_count()
+            init_kwargs["resources"] = {get_ray_resource_name(): n_npu}
+        ray.init(**init_kwargs)
 
     runner = Runner.remote()
     ray.get(runner.run.remote(ppo_config))
