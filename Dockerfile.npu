@@ -1,0 +1,43 @@
+# EasyR1 on Ascend 910C (A3) — built on top of veRL's A3 base image.
+#
+# Base image layout:
+#   - Ubuntu 22.04, Python 3.11.14 at /usr/local/python3.11.14
+#   - CANN 8.5.0 at /usr/local/Ascend/cann-8.5.0
+#   - ATB (Ascend Transformer Boost) at /usr/local/Ascend/nnal/atb/...
+#   - torch 2.8.0+cpu, torch_npu 2.8.0, triton_ascend 3.2.0,
+#     vllm_ascend 0.13.1.dev18, transformers 4.57.6, all pre-installed.
+#   - pillow 12.2.0, jinja2 3.1.6, psutil 7.2.2, pyyaml 6.0.3 are also shipped,
+#     so EasyR1's requirements.txt resolves without new downloads on NPU.
+#
+# Do NOT install flash-attn, liger-kernel, or upstream vllm here — those are
+# in requirements-gpu.txt and break on NPU. The NPU stack uses SDPA via
+# transformers + vllm_ascend for rollout.
+#
+# See repo/docs/design.md for overall port design and
+# repo/knowledge/images/verl-8.5.0-a3.md for the base image inventory.
+
+ARG BASE_IMAGE=quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_ROOT_USER_ACTION=ignore
+ENV HF_HUB_ENABLE_HF_TRANSFER=1
+
+# EasyR1 source goes here. Build with:
+#   docker build -t easyr1-npu:ascend-port -f Dockerfile.npu .
+# from the EasyR1 repo root (ascend-port branch checked out).
+WORKDIR /opt/easyr1
+COPY . /opt/easyr1
+
+# Install the common requirements only. The verl-A3 base image already provides
+# torch_npu / vllm_ascend / transformers / tensordict / torchdata / ray / peft etc.
+# Pip will treat already-satisfied pins as no-ops and install anything the base
+# image is missing (empirically: nothing, for the common requirements set).
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Install EasyR1 itself in editable mode so source edits on ascend-port don't
+# require a rebuild during development.
+RUN pip install --no-cache-dir --no-deps -e .
+
+# Default entrypoint inherits from the base (the CANN / ATB env setup), which
+# is exactly what we want. No CMD override here.
