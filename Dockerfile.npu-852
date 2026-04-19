@@ -1,0 +1,41 @@
+# EasyR1 on Ascend 910C (A3) — drill build on verl-8.5.2-a3.
+#
+# DRILL BRANCH ONLY. Not for production. See repo/docs/transformers-upgrade-
+# drill.md for context.
+#
+# Base image layout (differs from 8.5.0):
+#   - Ubuntu 22.04, Python 3.11.14
+#   - CANN 8.5.1 (not 8.5.2 — image tag is the verl revision)
+#   - torch 2.9.0+cpu, torch_npu 2.9.0, triton_ascend 3.2.0, upstream triton 3.6.0
+#   - vllm_ascend 0.17.0rc2.dev109, vllm 0.18.0+empty
+#   - transformers 5.3.0.dev0, huggingface_hub 1.11.0
+#   - torchaudio 2.11.0+cpu, torchvision 0.24.0+cpu
+#
+# Deltas from Dockerfile.npu:
+#   - BASE_IMAGE bumped to verl-8.5.2-a3.
+#   - No triton-ascend reinstall: need to verify whether NPU-BUG-001 recurs
+#     in this image before deciding.
+
+ARG BASE_IMAGE=quay.io/ascend/verl:verl-8.5.2-a3-ubuntu22.04-py3.11-qwen3-5
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_ROOT_USER_ACTION=ignore
+ENV HF_HUB_ENABLE_HF_TRANSFER=1
+
+# Preserve the 8.5.0 repair in case the 8.5.2 image inherits the same
+# broken triton-ascend install. If the install is actually complete this
+# reinstall is a no-op aside from a layer.
+RUN pip install --no-cache-dir --force-reinstall --no-deps triton-ascend==3.2.0 || \
+    pip install --no-cache-dir --force-reinstall --no-deps --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi triton-ascend==3.2.0
+
+WORKDIR /opt/easyr1
+COPY . /opt/easyr1
+
+# Common requirements layer. EasyR1's requirements.txt pins
+# transformers >=4.54,<5 but the 8.5.2 image ships 5.3.0.dev0; pip will
+# refuse to downgrade/upgrade a system-managed package. We rely on the
+# drill-branch requirements.txt loosening that pin.
+RUN pip install --no-cache-dir -r requirements.txt
+
+RUN pip install --no-cache-dir --no-deps -e .
