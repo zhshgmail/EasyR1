@@ -29,6 +29,7 @@ python3 -m verl.trainer.main \
     worker.actor.padding_free=true \
     worker.actor.dynamic_batching=false \
     worker.actor.ulysses_size=1 \
+    worker.actor.use_torch_compile=false \
     worker.actor.model.model_path=${MODEL_PATH} \
     worker.actor.model.enable_gradient_checkpointing=true \
     worker.actor.fsdp.enable_full_shard=true \
