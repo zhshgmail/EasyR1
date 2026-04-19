@@ -166,11 +166,20 @@ class vLLMRollout(BaseRollout):
         # update sampling params
         old_sampling_params_args = {}
         if kwargs:
+            sp_cls = type(self.sampling_params)
             for key, value in kwargs.items():
-                if hasattr(self.sampling_params, key):
-                    old_value = getattr(self.sampling_params, key)
-                    old_sampling_params_args[key] = old_value
-                    setattr(self.sampling_params, key, value)
+                if not hasattr(self.sampling_params, key):
+                    continue
+                # vllm 0.18 turned eos_token_id into a read-only @property
+                # backed by private _eos_token_id. Skip read-only properties
+                # here; any attribute the caller really needs to override
+                # would have been a writable field or dataclass member.
+                cls_attr = getattr(sp_cls, key, None)
+                if isinstance(cls_attr, property) and cls_attr.fset is None:
+                    continue
+                old_value = getattr(self.sampling_params, key)
+                old_sampling_params_args[key] = old_value
+                setattr(self.sampling_params, key, value)
 
         yield
         # roll back to previous sampling params
