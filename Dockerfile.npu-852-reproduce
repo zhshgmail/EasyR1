@@ -1,0 +1,41 @@
+# EasyR1 on Ascend 910C (A3) — 8.5.2 image drill (REPRODUCE).
+#
+# Layered on the verl-8.5.2-a3 image. Differences from Dockerfile.npu (8.5.0):
+#   - Base bumped to verl-8.5.2-a3-ubuntu22.04-py3.11-qwen3-5
+#     (CANN 8.5.1, torch_npu 2.9, transformers 5.3.0.dev0, vllm 0.18,
+#     triton 3.6.0 upstream + triton-ascend 3.2.0).
+#   - Bake aliyun as pip index since the base image ships no /etc/pip.conf
+#     and pypi.org isn't reachable from this host's build context.
+#   - Reinstall triton-ascend from aliyun (huaweicloud listing is empty).
+#
+# See repo/knowledge/images/verl-8.5.2-a3.md for the base image inventory.
+# See repo/docs/transformers-upgrade-drill-reproduce.md for the drill report.
+
+ARG BASE_IMAGE=quay.io/ascend/verl:verl-8.5.2-a3-ubuntu22.04-py3.11-qwen3-5
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_ROOT_USER_ACTION=ignore
+ENV HF_HUB_ENABLE_HF_TRANSFER=1
+
+# The 8.5.2 base image ships no /etc/pip.conf and no PIP_INDEX_URL. On a
+# firewalled host, pip defaults to pypi.org which the build context can't
+# reach (daemon proxy doesn't plumb into build). Bake aliyun in.
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+ENV PIP_TRUSTED_HOST="mirrors.aliyun.com mirrors.huaweicloud.com"
+ENV PIP_DEFAULT_TIMEOUT=120
+
+# Reinstall triton-ascend to ensure the site-packages tree is well-populated.
+# Prefer aliyun — huaweicloud's ascend mirror currently returns 404 for this
+# package's simple-index listing (probed 2026-04-18).
+RUN pip install --no-cache-dir --force-reinstall --no-deps \
+      --index-url https://mirrors.aliyun.com/pypi/simple/ \
+      --trusted-host mirrors.aliyun.com \
+      triton-ascend==3.2.0
+
+WORKDIR /opt/easyr1
+COPY . /opt/easyr1
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+RUN pip install --no-cache-dir --no-deps -e .
