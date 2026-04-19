@@ -23,11 +23,23 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_ROOT_USER_ACTION=ignore
 ENV HF_HUB_ENABLE_HF_TRANSFER=1
 
+# 8.5.2 base image ships no /etc/pip.conf (unlike 8.5.0 which had huaweicloud
+# baked in), so a bare `pip install` hits pypi.org and hangs inside the build
+# container (no proxy, pypi blocked from CN). Pin a CN mirror for all pip
+# calls in this image. NPU-OPS-006 (docker proxy trap) — proxy is for the
+# daemon; build containers need their own index override.
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+ENV PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu/
+ENV PIP_TRUSTED_HOST="mirrors.aliyun.com mirrors.huaweicloud.com"
+ENV PIP_DEFAULT_TIMEOUT=120
+
 # Preserve the 8.5.0 repair in case the 8.5.2 image inherits the same
 # broken triton-ascend install. If the install is actually complete this
-# reinstall is a no-op aside from a layer.
-RUN pip install --no-cache-dir --force-reinstall --no-deps triton-ascend==3.2.0 || \
-    pip install --no-cache-dir --force-reinstall --no-deps --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi triton-ascend==3.2.0
+# reinstall is a no-op aside from a layer. triton-ascend isn't on aliyun,
+# so hit the huaweicloud ascend index directly.
+RUN pip install --no-cache-dir --force-reinstall --no-deps \
+      --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi \
+      triton-ascend==3.2.0
 
 WORKDIR /opt/easyr1
 COPY . /opt/easyr1
