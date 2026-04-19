@@ -14,7 +14,6 @@
 
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
-from ..utils.device import is_npu_available
 from ..utils.py_functional import is_transformers_version_greater_than
 
 
@@ -41,19 +40,10 @@ def apply_ulysses_patch(model_type: str) -> None:
     if not is_transformers_version_greater_than("4.54.0"):
         raise RuntimeError("Only support transformers >= 4.54.0.")
 
-    if is_npu_available():
-        # Defensive backstop. fsdp_workers._build_model_optimizer already rejects the
-        # same combination up front with a config-focused error. If we still land
-        # here on NPU something upstream of us (a new caller?) skipped that check.
-        # The patch registers flash_attention_forward which imports flash_attn_func
-        # from the CUDA-only flash-attn package. Out of v1 scope on NPU. See
-        # repo/docs/design.md §1.4.
-        raise NotImplementedError(
-            "apply_ulysses_patch is unsupported on NPU (requires flash-attn / flash_attn_varlen_func). "
-            "This patch is only reached when padding_free=True; set padding_free=False."
-        )
-
-    # Import lazily so the flash-attn dependency isn't triggered until we actually patch.
+    # Import lazily so module load doesn't touch flash_attn utilities until we patch.
+    # On NPU, flash_attention_utils uses transformers.integrations.npu_flash_attention
+    # (via conditional import) instead of the flash-attn package, so the forward is
+    # safe to register on both CUDA and NPU. See NPU-CP-007 in npu-patterns.md.
     from .transformers.flash_attention_utils import flash_attention_forward
 
     if model_type in SUPPORTED_MODEL_TYPE:

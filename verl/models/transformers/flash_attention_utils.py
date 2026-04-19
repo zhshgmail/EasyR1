@@ -23,6 +23,7 @@ import torch.distributed as dist
 from transformers.modeling_flash_attention_utils import _flash_attention_forward, fa_peft_integration_check
 from transformers.utils import is_flash_attn_2_available, is_flash_attn_greater_or_equal_2_10
 
+from ...utils.device import is_npu_available
 from ...utils.ulysses import (
     gather_heads_scatter_seq,
     gather_seq_scatter_heads,
@@ -31,7 +32,23 @@ from ...utils.ulysses import (
 )
 
 
-if is_flash_attn_2_available():
+# NPU-CP-007: transformers ships NPU-aware flash-attn adapters under
+# transformers.integrations.npu_flash_attention that wrap torch_npu's
+# npu_fusion_attention behind flash-attn-style signatures. veRL uses this
+# exact pattern in models/transformers/qwen2_vl.py. We do the same so the
+# rest of this module (prepare_fa2_from_position_ids,
+# _custom_flash_attention_forward, flash_attention_forward) stays backend-
+# agnostic: it calls flash_attn_func / flash_attn_varlen_func which resolve
+# to the CUDA or NPU variant at import time.
+if is_npu_available():
+    from transformers.integrations.npu_flash_attention import npu_flash_attn_func as flash_attn_func
+    from transformers.integrations.npu_flash_attention import npu_flash_attn_varlen_func as flash_attn_varlen_func
+
+    _flash_supports_window_size = "window_size" in inspect.signature(flash_attn_func).parameters
+    _flash_supports_deterministic = "deterministic" in inspect.signature(flash_attn_func).parameters
+    _flash_deterministic_enabled = os.getenv("FLASH_ATTENTION_DETERMINISTIC", "0") == "1"
+    _flash_use_top_left_mask = False  # NPU FA2 uses bottom-right causal by default
+elif is_flash_attn_2_available():
     from flash_attn import flash_attn_func, flash_attn_varlen_func
 
     _flash_supports_window_size = "window_size" in inspect.signature(flash_attn_func).parameters
