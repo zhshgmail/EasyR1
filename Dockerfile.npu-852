@@ -60,7 +60,16 @@ RUN pip install --no-cache-dir --force-reinstall --no-deps \
 # On NPU we only need the `ascend` backend. Delete the upstream-only
 # amd/nvidia backends so auto-discovery skips them. This is safe: they
 # have no use on an NPU-only host, and keeping them was already broken.
-RUN python3 -c "import triton.backends, os, shutil; root=os.path.dirname(triton.backends.__file__); [shutil.rmtree(os.path.join(root,d), ignore_errors=True) for d in ('amd','nvidia')]; print('removed:', [d for d in ('amd','nvidia') if not os.path.exists(os.path.join(root,d))])"
+# Can't `import triton.backends` here — that triggers the very bug we're
+# patching (_discover_backends walks every backends/*/compiler.py). Use
+# importlib.util to locate the triton package without importing backends.
+RUN python3 -c "import importlib.util, os, shutil; \
+  spec = importlib.util.find_spec('triton'); \
+  root = os.path.join(os.path.dirname(spec.origin), 'backends'); \
+  [shutil.rmtree(os.path.join(root,d), ignore_errors=True) for d in ('amd','nvidia')]; \
+  remaining = sorted(os.listdir(root)); \
+  print('triton/backends/ after prune:', remaining); \
+  assert 'amd' not in remaining and 'nvidia' not in remaining"
 
 WORKDIR /opt/easyr1
 COPY . /opt/easyr1
