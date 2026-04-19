@@ -1,8 +1,10 @@
 #!/bin/bash
-# V1.6 NPU training smoke — padding_free=True on 2 chips.
+# V2.1 NPU training smoke — padding_free=True on 2 chips.
+# (v2 milestone = padding_free/ulysses on NPU; .1 = smoke-ladder single-card.)
 #
-# Difference from V1.4:
+# Difference from V1.4 (the padding_free=False v1 baseline):
 #   - worker.actor.padding_free=true  (was false)
+#   - worker.actor.use_torch_compile=false  (NPU-BUG-003 workaround)
 # Everything else identical.
 #
 # Validates NPU-CP-007: transformers.integrations.npu_flash_attention
@@ -55,4 +57,4 @@ python3 -m verl.trainer.main \
     trainer.save_freq=-1 \
     trainer.save_checkpoint_path=/tmp/z00637938/easyr1_smoke_ckpt_padfree \
     trainer.project_name=easyr1-npu-smoke \
-    trainer.experiment_name=v1_6_qwen2_0_5b_math_padfree
+    trainer.experiment_name=v2_1_qwen2_0_5b_math_padfree
