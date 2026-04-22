@@ -20,6 +20,9 @@ export RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
 MODEL_PATH="${SMOKE_MODEL_PATH:-/data/${NPU_USER:-z00637938}/models/Qwen2-0.5B-Instruct}"
 DATA_TRAIN="${SMOKE_DATA_TRAIN:-hiyouga/math12k@train}"
 DATA_VAL="${SMOKE_DATA_VAL:-hiyouga/math12k@test}"
+# Start each smoke run from a clean slate. Without this the logger + checkpoint
+# manager pick up a prior round's global_step_2 and skip training entirely.
+rm -rf /opt/easyr1/checkpoints/easy_r1/v14_smoke
 
 # Canonical V1.4 config (EC-12): disable_kl=true + use_kl_loss=false is the
 # single biggest driver of the 0.991 baseline. Keep every other pin pinned.
@@ -69,4 +72,5 @@ python3 -m verl.trainer.main \
     trainer.val_before_train=false \
     trainer.save_freq=-1 \
     trainer.save_model_only=true \
-    trainer.save_checkpoint_path=/opt/easyr1/checkpoints/easy_r1/v14_smoke
+    trainer.save_checkpoint_path=/opt/easyr1/checkpoints/easy_r1/v14_smoke \
+    trainer.find_last_checkpoint=false
