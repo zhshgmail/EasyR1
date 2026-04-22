@@ -6,15 +6,19 @@ RUN pip install --no-cache-dir --force-reinstall --no-deps triton-ascend==3.2.0 
     pip install --no-cache-dir --force-reinstall --no-deps \
       --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi triton-ascend==3.2.0
 
+# Copy EasyR1 source to /opt/easyr1
+COPY . /opt/easyr1
+WORKDIR /opt/easyr1
+
 # Install EasyR1 dependencies (NPU-compatible extras)
 # flash-attn and liger-kernel are CUDA-only and omitted
 COPY requirements-npu.txt /tmp/requirements-npu.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-npu.txt
 
 # Install EasyR1 in development mode
-COPY . /opt/easyr1
-WORKDIR /opt/easyr1
-RUN pip install --no-cache-dir -e .
+# To avoid flash-attn requirement during setup, we patch setup.py to use requirements-npu.txt
+RUN sed -i 's/requirements.txt/requirements-npu.txt/g' setup.py && \
+    pip install --no-cache-dir -e .
 
 # Set entrypoint for Ascend environment
 ENTRYPOINT ["/bin/bash", "-c", "source /usr/local/Ascend/ascend-toolkit/set_env.sh && source /usr/local/Ascend/cann-8.5.0/share/info/ascendnpu-ir/bin/set_env.sh && source /usr/local/Ascend/nnal/atb/set_env.sh && exec \"$@\"", "--"]
