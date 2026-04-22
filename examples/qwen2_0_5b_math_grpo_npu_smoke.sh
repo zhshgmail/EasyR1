@@ -34,7 +34,7 @@ python3 -m verl.trainer.main \
     data.max_response_length=256 \
     data.rollout_batch_size=4 \
     data.val_batch_size=4 \
-    data.filter_overlong_prompts=false \
+    data.filter_overlong_prompts=true \
     algorithm.disable_kl=true \
     algorithm.use_kl_loss=false \
     worker.actor.model.model_path="${MODEL_PATH}" \
