@@ -1,0 +1,53 @@
+# EasyR1 on Ascend 910C (A3) — built on top of veRL's A3 base image.
+#
+# Base image layout (v1 = quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest):
+#   - Ubuntu 22.04, Python 3.11.14 at /usr/local/python3.11.14
+#   - CANN 8.5.0 at /usr/local/Ascend/cann-8.5.0
+#   - ATB (Ascend Transformer Boost) at /usr/local/Ascend/nnal/atb/...
+#   - torch 2.8.0+cpu, torch_npu 2.8.0, triton_ascend 3.2.0,
+#     vllm_ascend 0.13.1.dev18, transformers 4.57.6 pre-installed.
+#
+# Do NOT install flash-attn, liger-kernel, or upstream vllm here — those are
+# in requirements-gpu.txt and break on NPU.
+
+ARG BASE_IMAGE=quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_ROOT_USER_ACTION=ignore
+ENV HF_HUB_ENABLE_HF_TRANSFER=1
+
+# Repair: base image ships triton-ascend 3.2.0 but site-packages/triton is
+# missing __init__.py and several top-level modules that torch._inductor
+# expects — symptom: `import torch_npu` raises ImportError.
+# See NPU-BUG-001 in PLATFORM_BUGS.md.
+#
+# Use aliyun mirror (huaweicloud mirror is flaky — OL-07 / EC-10) with a timeout.
+RUN pip install --no-cache-dir --default-timeout=60 \
+        --force-reinstall --no-deps \
+        --index-url https://mirrors.aliyun.com/pypi/simple/ \
+        triton-ascend==3.2.0 \
+ || pip install --no-cache-dir --default-timeout=60 \
+        --force-reinstall --no-deps \
+        --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi \
+        triton-ascend==3.2.0
+
+# EasyR1 source. Build from the EasyR1 repo root with:
+#   docker build -t easyr1-npu:<SESSION_TAG> -f Dockerfile.npu .
+WORKDIR /opt/easyr1
+COPY . /opt/easyr1
+
+# Install NPU-side deps (skip flash-attn / liger-kernel / upstream vllm which
+# are in requirements.txt but incompatible with the NPU stack). The base image
+# already ships the majority of deps; requirements-npu.txt is a mostly-empty
+# placeholder.
+RUN if [ -f requirements-npu.txt ]; then \
+        pip install --no-cache-dir --default-timeout=60 \
+            --index-url https://mirrors.aliyun.com/pypi/simple/ \
+            -r requirements-npu.txt ; \
+    fi
+
+# Install EasyR1 itself editable (no-deps — deps already resolved above).
+RUN pip install --no-cache-dir --no-deps -e .
+
+# Default entrypoint inherits from base (CANN / ATB env setup).

@@ -1,0 +1,12 @@
+# NPU-side runtime deps for EasyR1.
+#
+# The quay.io/ascend/verl:verl-8.5.0-a3 base image ships:
+#   torch==2.8.0+cpu, torch_npu==2.8.0, triton_ascend==3.2.0,
+#   vllm_ascend==0.13.1.dev18, transformers==4.57.6, ray[default],
+#   peft, accelerate, datasets, numpy, omegaconf, pandas, pyarrow,
+#   pillow, pylatexenc, qwen-vl-utils, tensordict, torchdata, wandb,
+#   codetiming, mathruler.
+#
+# requirements.txt (the GPU flavour) cannot be used on NPU because it
+# pulls flash-attn / liger-kernel / upstream vllm which are CUDA-only.
+# Add NPU-only pins here as needed.
