@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -738,7 +739,7 @@ def allgather_dict_tensors(
 def all_gather_data_proto(data: DataProto, size: int, group: ProcessGroup) -> None:
     # Note that this is an inplace operator just like torch.distributed.all_gather
     prev_device = data.batch.device
-    data.batch = data.batch.cuda(device=torch.cuda.current_device())
+    data.batch = data.batch.cuda(device=get_device_module().current_device())
     data.batch = allgather_dict_tensors(data.batch.contiguous(), size=size, group=group, dim=0)
     data.batch = data.batch.to(prev_device)
     # all gather non_tensor_batch

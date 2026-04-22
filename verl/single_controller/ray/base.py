@@ -29,6 +29,7 @@ from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy, Place
 
 from ..base import ClassWithInitArgs, ResourcePool, Worker, WorkerGroup
 from ..base.decorator import MAGIC_ATTR
+from ..utils.ray_npu_shim import get_ray_resource_name, apply_actor_options, placement_bundle
 
 
 __all__ = ["Worker"]
@@ -98,7 +99,7 @@ class RayResourcePool(ResourcePool):
         # print(f"pg_name_prefix = {pg_name_prefix}")
         pg_scheme = [
             [
-                {"CPU": self.max_colocate_count, "GPU": 1} if self.use_gpu else {"CPU": self.max_colocate_count}
+                placement_bundle(num_cpus=self.max_colocate_count, num_accel=1) if self.use_gpu else {"CPU": self.max_colocate_count}
                 for _ in range(process_count)
             ]
             for process_count in self._store
@@ -196,7 +197,7 @@ class RayClassWithInitArgs(ClassWithInitArgs):
         options.update(self._options)
 
         if use_gpu:
-            options["num_gpus"] = num_gpus
+            apply_actor_options(options, num_accel=num_gpus)
 
         if len(self._additional_resource) > 1:
             for k, v in self._additional_resource.items():

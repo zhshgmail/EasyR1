@@ -32,7 +32,15 @@ from ...utils.ulysses import (
 
 
 if is_flash_attn_2_available():
-    from flash_attn import flash_attn_func, flash_attn_varlen_func
+    from verl.utils.device import is_npu_available
+    
+    if is_npu_available():
+        from transformers.integrations.npu_flash_attention import npu_flash_attn_func as flash_attn_func
+        from transformers.integrations.npu_flash_attention import npu_flash_attn_varlen_func as flash_attn_varlen_func
+        _flash_use_top_left_mask = False  # NPU FA uses bottom-right causal
+    else:
+        from flash_attn import flash_attn_func, flash_attn_varlen_func
+        _flash_use_top_left_mask = True
 
     _flash_supports_window_size = "window_size" in inspect.signature(flash_attn_func).parameters
     _flash_supports_deterministic = "deterministic" in inspect.signature(flash_attn_func).parameters

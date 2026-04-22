@@ -58,6 +58,7 @@ from ..utils.model_utils import print_gpu_memory_usage, print_model_size
 from ..utils.tokenizer import get_processor, get_tokenizer
 from ..utils.torch_dtypes import PrecisionType
 from ..utils.torch_functional import (
+from ..utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
     AnyPrecisionAdamW,
     get_constant_schedule_with_warmup,
     get_cosine_schedule_with_warmup,
@@ -80,11 +81,13 @@ class FSDPWorker(Worker):
         self._cache = {}
 
         if not dist.is_initialized():
-            dist.init_process_group(backend="nccl")
+            dist.init_process_group(backend=get_dist_backend())
 
         # improve numerical stability
-        torch.backends.cuda.matmul.allow_tf32 = False
-        torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
+        if not is_npu_available():
+            torch.backends.cuda.matmul.allow_tf32 = False
+        if not is_npu_available():
+            torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
 
         self._has_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref"]
         self._has_critic = self.role == "critic"
@@ -120,7 +123,7 @@ class FSDPWorker(Worker):
         # create main device mesh
         fsdp_size = config.fsdp.fsdp_size
         if fsdp_size <= 0 or fsdp_size >= world_size:
-            self.device_mesh = init_device_mesh("cuda", mesh_shape=(world_size,), mesh_dim_names=("fsdp",))
+            self.device_mesh = init_device_mesh(get_device_name(), mesh_shape=(world_size,), mesh_dim_names=("fsdp",))
         else:  # hsdp
             self.device_mesh = init_device_mesh(
                 "cuda", mesh_shape=(world_size // fsdp_size, fsdp_size), mesh_dim_names=("ddp", "fsdp")
@@ -302,7 +305,7 @@ class FSDPWorker(Worker):
 
         if fsdp_config.enable_rank0_init:
             sync_module_states = True
-            param_init_fn = get_init_fn(model, device="cuda") if self.rank != 0 else None
+            param_init_fn = get_init_fn(model, device=get_device_name()) if self.rank != 0 else None
         else:
             sync_module_states = False
             param_init_fn = None
@@ -314,7 +317,7 @@ class FSDPWorker(Worker):
             auto_wrap_policy=auto_wrap_policy,
             mixed_precision=mixed_precision,
             param_init_fn=param_init_fn,
-            device_id=torch.cuda.current_device(),
+            device_id=get_device_module().current_device(),
             sync_module_states=sync_module_states,
             forward_prefetch=False,
             use_orig_params=fsdp_config.use_orig_params,
@@ -384,7 +387,7 @@ class FSDPWorker(Worker):
         if self.world_size % tp_size != 0:
             raise ValueError(f"rollout world size {self.world_size} is not divisible by tp size {tp_size}.")
 
-        rollout_device_mesh = init_device_mesh("cuda", mesh_shape=(dp_size, tp_size), mesh_dim_names=("dp", "tp"))
+        rollout_device_mesh = init_device_mesh(get_device_name(), mesh_shape=(dp_size, tp_size), mesh_dim_names=("dp", "tp"))
         lora_kwargs = (
             {"lora_kwargs": {"enable_lora": True, "max_loras": 1, "max_lora_rank": self._lora_rank}}
             if self._is_lora
@@ -552,7 +555,7 @@ class FSDPWorker(Worker):
         assert self._has_actor
 
         self._process_multi_modal_inputs(data)
-        data = data.to(torch.cuda.current_device())
+        data = data.to(get_device_module().current_device())
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -572,10 +575,10 @@ class FSDPWorker(Worker):
                 estimated_flops * self.config.actor.ppo_epochs / (promised_flops * self.world_size)
             )
             metrics["perf/max_memory_allocated_gb"] = (
-                torch.cuda.max_memory_allocated() - self.rollout_sharding_manager.freed_bytes
+                get_device_module().max_memory_allocated() - self.rollout_sharding_manager.freed_bytes
             ) / (1024**3)
             metrics["perf/max_memory_reserved_gb"] = (
-                torch.cuda.max_memory_reserved() - self.rollout_sharding_manager.freed_bytes
+                get_device_module().max_memory_reserved() - self.rollout_sharding_manager.freed_bytes
             ) / (1024**3)
             metrics["perf/cpu_memory_used_gb"] = psutil.virtual_memory().used / (1024**3)
 
@@ -634,7 +637,7 @@ class FSDPWorker(Worker):
         assert self._has_actor
 
         self._process_multi_modal_inputs(data)
-        data = data.to(torch.cuda.current_device())
+        data = data.to(get_device_module().current_device())
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -670,7 +673,7 @@ class FSDPWorker(Worker):
         adapter_ctx = self.ref_fsdp_module.disable_adapter() if self._is_lora else nullcontext()
 
         self._process_multi_modal_inputs(data)
-        data = data.to(torch.cuda.current_device())
+        data = data.to(get_device_module().current_device())
 
         # the fsdp module is the same as the ref fsdp module when lora is enabled
         if self._use_ref_param_offload or (self._is_lora and self._use_param_offload):
@@ -699,7 +702,7 @@ class FSDPWorker(Worker):
         assert self._has_critic
 
         self._process_multi_modal_inputs(data)
-        data = data.to(torch.cuda.current_device())
+        data = data.to(get_device_module().current_device())
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)
@@ -721,7 +724,7 @@ class FSDPWorker(Worker):
         assert self._has_critic
 
         self._process_multi_modal_inputs(data)
-        data = data.to(torch.cuda.current_device())
+        data = data.to(get_device_module().current_device())
 
         if self._use_param_offload:
             load_fsdp_model(self.fsdp_module)

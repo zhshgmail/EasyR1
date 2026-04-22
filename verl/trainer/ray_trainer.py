@@ -53,6 +53,7 @@ from .core_algos import (
     get_kl_controller,
 )
 from .metrics import (
+from ..utils.ray_npu_shim import get_ray_resource_name, apply_actor_options
     compute_data_metrics,
     compute_length_metrics,
     compute_throughout_metrics,
@@ -108,7 +109,7 @@ class ResourcePoolManager:
 
     def _check_resource_available(self):
         """Check if the resource pool can be satisfied in this ray cluster."""
-        gpus_available = ray.available_resources().get("GPU", 0)
+        gpus_available = ray.available_resources().get(get_ray_resource_name(), 0)
         gpus_required = self.get_num_gpus()
         if gpus_available < gpus_required:
             raise ValueError(f"Total available GPUs {gpus_available} is less than total desired GPUs {gpus_required}.")

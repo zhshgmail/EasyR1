@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -71,7 +72,7 @@ class WorkerMeta:
         "LOCAL_RANK",
         "MASTER_ADDR",
         "MASTER_PORT",
-        "CUDA_VISIBLE_DEVICES",
+        get_visible_devices_env(),
     ]
 
     def __init__(self, store) -> None:
@@ -129,11 +130,11 @@ class Worker(WorkerHelper):
         self._rank = rank
         self._world_size = world_size
 
-        if "AMD" in torch.cuda.get_device_name():
-            os.environ["CUDA_VISIBLE_DEVICES"] = os.getenv("ROCR_VISIBLE_DEVICES")
+        if "AMD" in get_device_module().get_device_name():
+            os.environ[get_visible_devices_env()] = os.getenv("ROCR_VISIBLE_DEVICES")
             os.environ["LOCAL_RANK"] = os.getenv("RAY_LOCAL_RANK")
             cuda_visible_devices = os.getenv("LOCAL_RANK", "0")
-            torch.cuda.set_device(int(cuda_visible_devices))
+            get_device_module().set_device(int(cuda_visible_devices))
 
         master_addr = os.getenv("MASTER_ADDR")
         master_port = os.getenv("MASTER_PORT")
@@ -176,7 +177,7 @@ class Worker(WorkerHelper):
         return self._master_addr, self._master_port
 
     def get_cuda_visible_devices(self):
-        cuda_visible_devices = os.getenv("CUDA_VISIBLE_DEVICES", "not set")
+        cuda_visible_devices = os.getenv(get_visible_devices_env(), "not set")
         return cuda_visible_devices
 
     def print_rank0(self, *args, **kwargs):

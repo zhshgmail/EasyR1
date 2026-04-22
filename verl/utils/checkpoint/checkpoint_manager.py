@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -94,7 +95,7 @@ class BaseCheckpointManager(ABC):
     def get_rng_state() -> dict[str, Any]:
         rng_state = {
             "cpu": torch.get_rng_state(),
-            "cuda": torch.cuda.get_rng_state(),
+            "cuda": get_device_module().get_rng_state(),
             "numpy": np.random.get_state(),
             "random": random.getstate(),
         }
@@ -103,7 +104,7 @@ class BaseCheckpointManager(ABC):
     @staticmethod
     def load_rng_state(rng_state: dict[str, Any]):
         torch.set_rng_state(rng_state["cpu"])
-        torch.cuda.set_rng_state(rng_state["cuda"])
+        get_device_module().set_rng_state(rng_state["cuda"])
         np.random.set_state(rng_state["numpy"])
         random.setstate(rng_state["random"])
 

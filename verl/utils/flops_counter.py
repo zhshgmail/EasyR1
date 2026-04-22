@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,7 +35,7 @@ def get_device_flops(unit: str = "T") -> float:
 
         return number
 
-    device_name = torch.cuda.get_device_name()
+    device_name = get_device_module().get_device_name()
     flops = float("inf")  # INF flops for unkown gpu type
     if "H100" in device_name or "H800" in device_name:
         flops = 989e12

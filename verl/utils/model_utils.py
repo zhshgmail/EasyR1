@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -31,7 +32,7 @@ def is_rank0() -> int:
 def print_gpu_memory_usage(prefix: str = "GPU memory usage") -> None:
     """Report the current GPU VRAM usage."""
     if is_rank0():
-        free_mem, total_mem = torch.cuda.mem_get_info()
+        free_mem, total_mem = get_device_module().mem_get_info()
         print(f"{prefix}: {(total_mem - free_mem) / (1024**3):.2f} GB / {total_mem / (1024**3):.2f} GB.")
 
 

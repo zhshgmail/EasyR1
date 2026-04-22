@@ -1,3 +1,4 @@
+from verl.utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 # Copyright 2024 Bytedance Ltd. and/or its affiliates
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -113,7 +114,7 @@ def offload_fsdp_model(model: FSDP, empty_cache: bool = True):
         assert id(flat_param._local_shard) != id(flat_param.data)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -147,7 +148,7 @@ def offload_fsdp_optimizer(optimizer: Optimizer, empty_cache: bool = True):
                     state[key] = value.to("cpu", non_blocking=True)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -182,7 +183,7 @@ def offload_fsdp_submodule(module: FSDP, empty_cache: bool = True):
         flat_param._local_shard = flat_param.data
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()

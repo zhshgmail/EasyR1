@@ -22,6 +22,7 @@ from tensordict import TensorDict
 from torch import distributed as dist
 
 from ..protocol import DataProto
+from ..utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 
 
 class Set:
@@ -252,7 +253,7 @@ def rearrange_micro_batches(
     total_seqlen = effective_seqlen.sum().item()
     num_micro_batches = min(len(effective_seqlen), ceildiv(total_seqlen, max_token_len))
     if dist.is_initialized():
-        num_micro_batches = torch.tensor([num_micro_batches], device="cuda")
+        num_micro_batches = torch.tensor([num_micro_batches], device=get_device_name())
         dist.all_reduce(num_micro_batches, op=dist.ReduceOp.MAX, group=dp_group)
         num_micro_batches = num_micro_batches.cpu().item()
 

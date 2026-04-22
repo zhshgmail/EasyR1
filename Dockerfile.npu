@@ -1,0 +1,21 @@
+FROM quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest
+
+# Fix NPU-BUG-001: triton-ascend installation is incomplete in base image
+# Force reinstall to ensure all files are present
+RUN pip install --no-cache-dir --force-reinstall --no-deps triton-ascend==3.2.0 || \
+    pip install --no-cache-dir --force-reinstall --no-deps \
+      --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi triton-ascend==3.2.0
+
+# Install EasyR1 dependencies (NPU-compatible extras)
+# flash-attn and liger-kernel are CUDA-only and omitted
+COPY requirements-npu.txt /tmp/requirements-npu.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-npu.txt
+
+# Install EasyR1 in development mode
+COPY . /opt/easyr1
+WORKDIR /opt/easyr1
+RUN pip install --no-cache-dir -e .
+
+# Set entrypoint for Ascend environment
+ENTRYPOINT ["/bin/bash", "-c", "source /usr/local/Ascend/ascend-toolkit/set_env.sh && source /usr/local/Ascend/cann-8.5.0/share/info/ascendnpu-ir/bin/set_env.sh && source /usr/local/Ascend/nnal/atb/set_env.sh && exec \"$@\"", "--"]
+CMD ["/bin/bash"]

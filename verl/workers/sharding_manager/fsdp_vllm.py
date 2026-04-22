@@ -38,6 +38,7 @@ from ...utils.fsdp_utils import (
 )
 from ...utils.model_utils import print_gpu_memory_usage
 from ...utils.vllm_utils import TensorLoRARequest
+from ..utils.device import is_npu_available, get_device_module, get_device_name, get_dist_backend, get_visible_devices_env
 from .base import BaseShardingManager
 
 
@@ -59,19 +60,22 @@ class FSDPVLLMShardingManager(BaseShardingManager):
         self.world_size = dist.get_world_size()
         self.tp_size = vllm_ps.get_tensor_model_parallel_world_size()
         self.tp_rank = vllm_ps.get_tensor_model_parallel_rank()
-        self.tp_group = vllm_ps.get_tensor_model_parallel_group().device_group
+        if hasattr(vllm_ps, "get_tp_group"):
+            self.tp_group = vllm_ps.get_tp_group().device_group
+        else:
+            self.tp_group = vllm_ps.get_tensor_model_parallel_group().device_group
 
         # Record freed bytes to estimate memory usage correctly
         # https://github.com/vllm-project/vllm/pull/11743#issuecomment-2754338119
         self.freed_bytes = 0
 
         # Note that torch_random_states may be different on each dp rank
-        self.torch_random_states = torch.cuda.get_rng_state()
+        self.torch_random_states = get_device_module().get_rng_state()
         # get a random rng states
         gen_dp_rank = self.device_mesh["dp"].get_local_rank()
-        torch.cuda.manual_seed(gen_dp_rank + 1000)  # make sure all tp ranks have the same random states
-        self.gen_random_states = torch.cuda.get_rng_state()
-        torch.cuda.set_rng_state(self.torch_random_states)
+        get_device_module().manual_seed(gen_dp_rank + 1000)  # make sure all tp ranks have the same random states
+        self.gen_random_states = get_device_module().get_rng_state()
+        get_device_module().set_rng_state(self.torch_random_states)
 
     def _rename_weight_keys(self, actor_weights: dict[str, Union[torch.Tensor, DTensor]], model: PreTrainedModel):
         # convert state dict keys: https://github.com/huggingface/transformers/pull/38385
@@ -125,7 +129,7 @@ class FSDPVLLMShardingManager(BaseShardingManager):
             if self.use_param_offload:
                 offload_fsdp_submodule(submodule)
 
-            torch.cuda.empty_cache()
+            get_device_module().empty_cache()
 
         return lora_weights
 
@@ -161,19 +165,19 @@ class FSDPVLLMShardingManager(BaseShardingManager):
         if self.use_param_offload and not self.is_lora:
             offload_fsdp_model(self.module)
 
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
         print_gpu_memory_usage("After sync model weights in sharding manager")
 
     def load_vllm_and_sync_weights(self):
         """Load vllm engine and sync model weights to vllm model."""
-        # NOTE: Basically, we only need `torch.cuda.empty_cache()` before vllm wake_up and
+        # NOTE: Basically, we only need `get_device_module().empty_cache()` before vllm wake_up and
         # after vllm sleep, since vllm has its own caching memory allocator CuMemAllocator.
         # Out of vllm scope, we should avoid empty cache to let pytorch using caching memory
         # to speed up memory allocations.
         #
         # pytorch: https://pytorch.org/docs/stable/notes/cuda.html#memory-management
         # vllm: https://github.com/vllm-project/vllm/blob/v0.7.3/vllm/device_allocator/cumem.py#L103
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
         assert self.loaded is False, "vllm engine has already been loaded"
         self.loaded = True
 
@@ -191,8 +195,8 @@ class FSDPVLLMShardingManager(BaseShardingManager):
         print_gpu_memory_usage("After vllm wake up in sharding manager")
         # important: need to manually set the random states of each tp to be identical.
         if self.device_mesh is not None:
-            self.torch_random_states = torch.cuda.get_rng_state()
-            torch.cuda.set_rng_state(self.gen_random_states)
+            self.torch_random_states = get_device_module().get_rng_state()
+            get_device_module().set_rng_state(self.gen_random_states)
 
     def offload_vllm(self):
         """Offload vllm engine."""
@@ -200,19 +204,19 @@ class FSDPVLLMShardingManager(BaseShardingManager):
         self.loaded = False
 
         print_gpu_memory_usage("Before vllm offload in sharding manager")
-        free_bytes_before_sleep = torch.cuda.mem_get_info()[0]
+        free_bytes_before_sleep = get_device_module().mem_get_info()[0]
         self.inference_engine.sleep(level=1)
-        free_bytes_after_sleep = torch.cuda.mem_get_info()[0]
+        free_bytes_after_sleep = get_device_module().mem_get_info()[0]
         self.freed_bytes = free_bytes_after_sleep - free_bytes_before_sleep
         print_gpu_memory_usage("After vllm offload in sharding manager")
 
         self.module.train()
-        torch.cuda.empty_cache()  # add empty cache after each compute
+        get_device_module().empty_cache()  # add empty cache after each compute
 
         # restore random states
         if self.device_mesh is not None:
-            self.gen_random_states = torch.cuda.get_rng_state()
-            torch.cuda.set_rng_state(self.torch_random_states)
+            self.gen_random_states = get_device_module().get_rng_state()
+            get_device_module().set_rng_state(self.torch_random_states)
 
     def preprocess_data(self, data: DataProto) -> DataProto:
         """All gather across tp group to make each rank has identical input."""
