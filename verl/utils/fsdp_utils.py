@@ -27,6 +27,8 @@ from torch.optim import Optimizer
 from transformers import PreTrainedModel
 from transformers.trainer_pt_utils import get_module_class_from_name
 
+from .device import get_device_module, get_device_name
+
 
 def get_init_fn(model: nn.Module, device: Union[str, torch.device]) -> Callable[[nn.Module], None]:
     param_occurrence = defaultdict(int)
@@ -113,7 +115,7 @@ def offload_fsdp_model(model: FSDP, empty_cache: bool = True):
         assert id(flat_param._local_shard) != id(flat_param.data)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -126,7 +128,7 @@ def load_fsdp_model(model: FSDP, empty_cache: bool = True):
             continue
 
         flat_param = handle.flat_param
-        handle.flat_param_to("cuda", non_blocking=True)
+        handle.flat_param_to(get_device_name(), non_blocking=True)
         # the following still keeps id(._local_shard) != id(.data)
         flat_param._local_shard = flat_param.data
 
@@ -147,7 +149,7 @@ def offload_fsdp_optimizer(optimizer: Optimizer, empty_cache: bool = True):
                     state[key] = value.to("cpu", non_blocking=True)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -160,7 +162,7 @@ def load_fsdp_optimizer(optimizer: Optimizer, empty_cache: bool = True):
             state = optimizer.state[param]
             for key, value in state.items():
                 if isinstance(value, torch.Tensor):
-                    state[key] = value.to("cuda", non_blocking=True)
+                    state[key] = value.to(get_device_name(), non_blocking=True)
 
     if empty_cache:
         gc.collect()
@@ -182,7 +184,7 @@ def offload_fsdp_submodule(module: FSDP, empty_cache: bool = True):
         flat_param._local_shard = flat_param.data
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -192,7 +194,7 @@ def load_fsdp_submodule(module: FSDP, empty_cache: bool = True):
             continue
 
         flat_param = handle.flat_param
-        handle.flat_param_to("cuda", non_blocking=True)
+        handle.flat_param_to(get_device_name(), non_blocking=True)
         flat_param._local_shard = flat_param.data
 
     if empty_cache:

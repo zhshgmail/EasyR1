@@ -38,6 +38,7 @@ from ..single_controller.ray import RayClassWithInitArgs, RayResourcePool, RayWo
 from ..single_controller.ray.base import create_colocated_worker_cls
 from ..utils import torch_functional as VF
 from ..utils.checkpoint import CHECKPOINT_TRACKER, find_latest_ckpt, remove_obsolete_ckpt
+from ..utils.device import get_ray_resource_name
 from ..utils.logger import Tracker
 from ..utils.py_functional import convert_dict_to_str, timer, unflatten_dict
 from ..utils.seqlen_balancing import get_seqlen_balanced_partitions, log_seqlen_unbalance
@@ -108,10 +109,14 @@ class ResourcePoolManager:
 
     def _check_resource_available(self):
         """Check if the resource pool can be satisfied in this ray cluster."""
-        gpus_available = ray.available_resources().get("GPU", 0)
+        resource_key = get_ray_resource_name()
+        gpus_available = ray.available_resources().get(resource_key, 0)
         gpus_required = self.get_num_gpus()
         if gpus_available < gpus_required:
-            raise ValueError(f"Total available GPUs {gpus_available} is less than total desired GPUs {gpus_required}.")
+            raise ValueError(
+                f"Total available {resource_key}s {gpus_available} is less than total desired "
+                f"{resource_key}s {gpus_required}."
+            )
 
 
 def apply_kl_penalty(data: DataProto, kl_ctrl: KLController, kl_penalty="kl"):

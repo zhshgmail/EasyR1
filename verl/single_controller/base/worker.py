@@ -63,6 +63,20 @@ class WorkerHelper:
         return
 
 
+from ...utils.device import get_visible_devices_env, is_npu_available
+
+# Prevent Ray from wiping ASCEND_RT_VISIBLE_DEVICES on NPU (NPU-BUG-002).
+if is_npu_available():
+    os.environ.setdefault("RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO", "0")
+
+
+# "_cuda_visible_devices" is kept as the internal store key for backward
+# compatibility with the rest of EasyR1. At env-publish time we translate it to
+# whichever visible-devices env var the current accelerator expects (CUDA or
+# ASCEND_RT).
+_VISIBLE_DEVICES_ENV = get_visible_devices_env()
+
+
 class WorkerMeta:
     keys = [
         "WORLD_SIZE",
@@ -129,7 +143,9 @@ class Worker(WorkerHelper):
         self._rank = rank
         self._world_size = world_size
 
-        if "AMD" in torch.cuda.get_device_name():
+        # AMD ROCm-specific fixup: only applies on CUDA builds with AMD GPUs.
+        # Skip entirely on NPU where torch.cuda.get_device_name() would error.
+        if not is_npu_available() and torch.cuda.is_available() and "AMD" in torch.cuda.get_device_name():
             os.environ["CUDA_VISIBLE_DEVICES"] = os.getenv("ROCR_VISIBLE_DEVICES")
             os.environ["LOCAL_RANK"] = os.getenv("RAY_LOCAL_RANK")
             cuda_visible_devices = os.getenv("LOCAL_RANK", "0")
@@ -165,8 +181,10 @@ class Worker(WorkerHelper):
         for key in WorkerMeta.keys:
             val = self.__dict__.get(f"_{key.lower()}", None)
             if val is not None:
-                # print(f"set {key} to {val}")
-                os.environ[key] = str(val)
+                # On NPU, publish visible-devices under ASCEND_RT_VISIBLE_DEVICES
+                # (instead of or in addition to CUDA_VISIBLE_DEVICES).
+                env_key = _VISIBLE_DEVICES_ENV if key == "CUDA_VISIBLE_DEVICES" else key
+                os.environ[env_key] = str(val)
 
         os.environ["REDIS_STORE_SERVER_HOST"] = (
             str(self._master_addr).replace("[", "").replace("]", "") if self._master_addr else ""
@@ -176,7 +194,8 @@ class Worker(WorkerHelper):
         return self._master_addr, self._master_port
 
     def get_cuda_visible_devices(self):
-        cuda_visible_devices = os.getenv("CUDA_VISIBLE_DEVICES", "not set")
+        # Kept name for API stability; on NPU this returns ASCEND_RT_VISIBLE_DEVICES.
+        cuda_visible_devices = os.getenv(_VISIBLE_DEVICES_ENV, "not set")
         return cuda_visible_devices
 
     def print_rank0(self, *args, **kwargs):

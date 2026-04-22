@@ -22,6 +22,8 @@ import torch
 import torch.distributed as dist
 from torch import nn
 
+from .device import get_device_module
+
 
 @lru_cache
 def is_rank0() -> int:
@@ -29,9 +31,13 @@ def is_rank0() -> int:
 
 
 def print_gpu_memory_usage(prefix: str = "GPU memory usage") -> None:
-    """Report the current GPU VRAM usage."""
+    """Report the current accelerator VRAM usage."""
     if is_rank0():
-        free_mem, total_mem = torch.cuda.mem_get_info()
+        try:
+            free_mem, total_mem = get_device_module().mem_get_info()
+        except Exception:
+            # Some runtimes (e.g. no accelerator visible) may not expose mem_get_info.
+            return
         print(f"{prefix}: {(total_mem - free_mem) / (1024**3):.2f} GB / {total_mem / (1024**3):.2f} GB.")
 
 

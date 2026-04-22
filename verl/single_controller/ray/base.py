@@ -27,6 +27,7 @@ from ray.util import list_named_actors
 from ray.util.placement_group import PlacementGroup, placement_group
 from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy, PlacementGroupSchedulingStrategy
 
+from ...utils.device import get_ray_resource_name, is_npu_available
 from ..base import ClassWithInitArgs, ResourcePool, Worker, WorkerGroup
 from ..base.decorator import MAGIC_ATTR
 
@@ -96,9 +97,12 @@ class RayResourcePool(ResourcePool):
             name if name else f"{self.name_prefix}verl_group_{'_'.join([str(count) for count in self._store])}:"
         )
         # print(f"pg_name_prefix = {pg_name_prefix}")
+        _resource_key = get_ray_resource_name()
         pg_scheme = [
             [
-                {"CPU": self.max_colocate_count, "GPU": 1} if self.use_gpu else {"CPU": self.max_colocate_count}
+                {"CPU": self.max_colocate_count, _resource_key: 1}
+                if self.use_gpu
+                else {"CPU": self.max_colocate_count}
                 for _ in range(process_count)
             ]
             for process_count in self._store
@@ -196,7 +200,13 @@ class RayClassWithInitArgs(ClassWithInitArgs):
         options.update(self._options)
 
         if use_gpu:
-            options["num_gpus"] = num_gpus
+            # Ray's ``num_gpus`` sugar only understands CUDA. On NPU we request
+            # the custom ``NPU`` resource via ``resources=`` instead.
+            _resource_key = get_ray_resource_name()
+            if _resource_key == "GPU":
+                options["num_gpus"] = num_gpus
+            else:
+                options["resources"] = {_resource_key: num_gpus}
 
         if len(self._additional_resource) > 1:
             for k, v in self._additional_resource.items():

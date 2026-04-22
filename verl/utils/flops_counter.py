@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, List, Tuple
 
 import torch
 
+from .device import get_device_module
+
 
 if TYPE_CHECKING:
     from transformers.models.llama.configuration_llama import LlamaConfig
@@ -34,7 +36,10 @@ def get_device_flops(unit: str = "T") -> float:
 
         return number
 
-    device_name = torch.cuda.get_device_name()
+    try:
+        device_name = get_device_module().get_device_name()
+    except Exception:
+        device_name = ""
     flops = float("inf")  # INF flops for unkown gpu type
     if "H100" in device_name or "H800" in device_name:
         flops = 989e12
@@ -46,7 +51,7 @@ def get_device_flops(unit: str = "T") -> float:
         flops = 119.5e12
     elif "H20" in device_name:
         flops = 148e12
-    elif "910B" in device_name:
+    elif "910B" in device_name or "910" in device_name:
         flops = 354e12
 
     flops_unit = unit_convert(flops, unit)

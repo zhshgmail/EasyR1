@@ -13,11 +13,13 @@
 # limitations under the License.
 
 import json
+import os
 
 import ray
 from omegaconf import OmegaConf
 
 from ..single_controller.ray import RayWorkerGroup
+from ..utils.device import get_device_module, is_npu_available
 from ..utils.tokenizer import get_processor, get_tokenizer
 from ..workers.fsdp_workers import FSDPWorker
 from ..workers.reward import AutoRewardManager
@@ -101,18 +103,35 @@ def main():
     ppo_config.deep_post_init()
 
     if not ray.is_initialized():
-        runtime_env = {
-            "env_vars": {
-                "TOKENIZERS_PARALLELISM": "true",
-                "NCCL_DEBUG": "WARN",
-                "VLLM_LOGGING_LEVEL": "WARN",
-                "TORCH_NCCL_AVOID_RECORD_STREAMS": "1",
-                "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False",
-                "CUDA_DEVICE_MAX_CONNECTIONS": "1",
-                "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+        if is_npu_available():
+            # NPU path: register a custom NPU resource (Ray only auto-detects CUDA
+            # as "GPU") and propagate ASCEND env vars to worker actors so vllm /
+            # torch_npu find the chips. NPU-BUG-002: stop Ray from clearing
+            # ASCEND_RT_VISIBLE_DEVICES when num_gpus=0.
+            npu_chips = get_device_module().device_count()
+            runtime_env = {
+                "env_vars": {
+                    "TOKENIZERS_PARALLELISM": "true",
+                    "VLLM_LOGGING_LEVEL": "WARN",
+                    "RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO": "0",
+                    "VLLM_ASCEND_ENABLE_NZ": "0",
+                    "ASCEND_RT_VISIBLE_DEVICES": os.environ.get("ASCEND_RT_VISIBLE_DEVICES", ""),
+                }
             }
-        }
-        ray.init(runtime_env=runtime_env)
+            ray.init(runtime_env=runtime_env, resources={"NPU": npu_chips})
+        else:
+            runtime_env = {
+                "env_vars": {
+                    "TOKENIZERS_PARALLELISM": "true",
+                    "NCCL_DEBUG": "WARN",
+                    "VLLM_LOGGING_LEVEL": "WARN",
+                    "TORCH_NCCL_AVOID_RECORD_STREAMS": "1",
+                    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False",
+                    "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+                    "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+                }
+            }
+            ray.init(runtime_env=runtime_env)
 
     runner = Runner.remote()
     ray.get(runner.run.remote(ppo_config))

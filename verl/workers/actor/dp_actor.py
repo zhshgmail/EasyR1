@@ -39,7 +39,16 @@ from .config import ActorConfig
 try:
     from flash_attn.bert_padding import index_first_axis, pad_input, rearrange, unpad_input
 except ImportError:
-    pass
+    # flash_attn is CUDA-only; on NPU fall back to pure-torch equivalents.
+    try:
+        from ...utils.npu_flash_attn_utils import (
+            index_first_axis,
+            pad_input,
+            rearrange,
+            unpad_input,
+        )
+    except ImportError:
+        pass
 
 
 __all__ = ["DataParallelPPOActor"]
