@@ -137,7 +137,7 @@ class FSDPWorker(Worker):
         # create ulysses device mesh
         if config.ulysses_size > 1:
             self.ulysses_device_mesh = init_device_mesh(
-                "cuda",
+                self._device_name,
                 mesh_shape=(world_size // config.ulysses_size, config.ulysses_size),
                 mesh_dim_names=("dp", "sp"),
             )
@@ -314,7 +314,7 @@ class FSDPWorker(Worker):
 
         if fsdp_config.enable_rank0_init:
             sync_module_states = True
-            param_init_fn = get_init_fn(model, device="cuda") if self.rank != 0 else None
+            param_init_fn = get_init_fn(model, device=self._device_name) if self.rank != 0 else None
         else:
             sync_module_states = False
             param_init_fn = None

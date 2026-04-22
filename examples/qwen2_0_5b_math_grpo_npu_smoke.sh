@@ -30,6 +30,7 @@ python3 -m verl.trainer.main \
     worker.actor.dynamic_batching=false \
     worker.actor.ulysses_size=1 \
     worker.actor.fsdp.enable_rank0_init=false \
+    worker.ref.fsdp.enable_rank0_init=false \
     worker.actor.offload.offload_params=false \
     worker.actor.offload.offload_optimizer=false \
     worker.rollout.n=2 \

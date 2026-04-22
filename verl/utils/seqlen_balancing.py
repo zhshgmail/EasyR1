@@ -252,7 +252,9 @@ def rearrange_micro_batches(
     total_seqlen = effective_seqlen.sum().item()
     num_micro_batches = min(len(effective_seqlen), ceildiv(total_seqlen, max_token_len))
     if dist.is_initialized():
-        num_micro_batches = torch.tensor([num_micro_batches], device="cuda")
+        from .device import get_device_name
+
+        num_micro_batches = torch.tensor([num_micro_batches], device=get_device_name())
         dist.all_reduce(num_micro_batches, op=dist.ReduceOp.MAX, group=dp_group)
         num_micro_batches = num_micro_batches.cpu().item()
 
