@@ -58,10 +58,16 @@ def get_dist_backend() -> str:
 def get_default_attn_implementation() -> str:
     """HF `attn_implementation` name for the active accelerator.
 
-    On NPU, flash-attn CUDA kernels don't exist; use sdpa (torch_npu dispatches
-    scaled_dot_product_attention to NPU kernels). On CUDA, keep flash_attention_2.
+    On both CUDA and NPU we use "flash_attention_2" — EasyR1's
+    apply_ulysses_patch() in verl.models.monkey_patch replaces
+    ALL_ATTENTION_FUNCTIONS["flash_attention_2"] with a dispatching forward
+    that calls flash_attn_func (rebound to npu_flash_attn_func on NPU via
+    verl/models/transformers/flash_attention_utils.py), so the kernel is
+    backend-appropriate at call time. SDPA on NPU was empirically ~1000x
+    slower in V1.4 smoke (torch 2.8.0+cpu does not seem to route SDPA into
+    torch_npu's fused kernel on this base image).
     """
-    return "sdpa" if is_npu_available() else "flash_attention_2"
+    return "flash_attention_2"
 
 
 @lru_cache(maxsize=1)
