@@ -1,0 +1,29 @@
+# NPU dependency list (subset of requirements.txt, excluding CUDA-only packages).
+#
+# torch_npu, vllm_ascend, transformers, torch and triton-ascend are all
+# pre-installed in the verl-8.5.0-a3 base image (see Dockerfile.npu). This
+# file therefore does NOT re-pin them; it only pulls the Python glue EasyR1
+# itself needs.
+#
+# Excluded intentionally:
+#   flash-attn      — CUDA-only; we use transformers.integrations.npu_flash_attention
+#   liger-kernel    — CUDA-only fused kernels; gracefully degrade to torch
+#   vllm            — base image ships vllm_ascend 0.13.1.dev18
+
+accelerate
+codetiming
+datasets
+mathruler
+numpy
+omegaconf
+pandas
+peft
+pillow
+pyarrow>=15.0.0
+pylatexenc
+qwen-vl-utils
+ray[default]
+tensordict
+torchdata
+transformers>=4.54.0,<5.0.0
+wandb

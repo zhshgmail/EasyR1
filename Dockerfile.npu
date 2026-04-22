@@ -1,0 +1,46 @@
+# EasyR1 on Ascend 910C (A3) — built on top of veRL's A3 base image.
+#
+# Base image layout (quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest):
+#   - Ubuntu 22.04, Python 3.11.14 at /usr/local/python3.11.14
+#   - CANN 8.5.0, ATB pre-installed
+#   - torch 2.8.0+cpu, torch_npu 2.8.0, triton_ascend 3.2.0,
+#     vllm_ascend 0.13.1.dev18, transformers 4.57.6 pre-installed.
+#
+# Do NOT install flash-attn, liger-kernel, or upstream vllm here — those are
+# CUDA-only and break on NPU.
+
+ARG BASE_IMAGE=quay.io/ascend/verl:verl-8.5.0-a3-ubuntu22.04-py3.11-latest
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_ROOT_USER_ACTION=ignore
+ENV HF_HUB_ENABLE_HF_TRANSFER=1
+
+# Repair: base image ships triton-ascend 3.2.0 but site-packages/triton is
+# incomplete (NPU-BUG-001). Force-reinstall with --no-deps so we don't pull
+# upstream `triton` alongside (NPU-BUG-004 coexistence).
+#
+# aliyun mirror primary; huaweicloud fallback if aliyun 404s on the ascend
+# wheel (OL-07). `--default-timeout=60` prevents silent hangs.
+RUN pip install --no-cache-dir --default-timeout=60 \
+        --force-reinstall --no-deps \
+        --index-url https://mirrors.aliyun.com/pypi/simple/ \
+        triton-ascend==3.2.0 \
+ || pip install --no-cache-dir --default-timeout=60 \
+        --force-reinstall --no-deps \
+        --index-url https://mirrors.huaweicloud.com/ascend/repos/pypi \
+        triton-ascend==3.2.0
+
+# EasyR1 source.
+WORKDIR /opt/easyr1
+COPY . /opt/easyr1
+
+# Install EasyR1's NPU-side deps (skips flash-attn / liger-kernel / vllm).
+RUN pip install --no-cache-dir --default-timeout=60 \
+        --index-url https://mirrors.aliyun.com/pypi/simple/ \
+        -r requirements-npu.txt
+
+# Install EasyR1 itself editable; --no-deps because deps are resolved above.
+RUN pip install --no-cache-dir --no-deps -e .
+
+# Entrypoint inherits from base (CANN / ATB env setup already wired).
