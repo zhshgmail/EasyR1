@@ -14,7 +14,27 @@ print("torch:", torch.__version__, "torch.npu.is_available():", torch.npu.is_ava
 
 from vllm import LLM, SamplingParams
 
-_user = os.environ.get("NPU_USER", os.environ.get("USER", "nobody"))
+def _discover_npu_user() -> str:
+    # Priority: NPU_USER env > $USER (if not "nobody") > scan /data/<u>/models
+    # for a Qwen2-0.5B-Instruct dir (bind-mounted into the container; the
+    # in-container $USER is "nobody" when run by root on the host, so the
+    # scan lets us still locate the model without passing MODEL_PATH).
+    for key in ("NPU_USER", "USER"):
+        val = os.environ.get(key)
+        if val and val != "nobody" and os.path.isdir(f"/data/{val}"):
+            return val
+    try:
+        for entry in os.listdir("/data"):
+            if entry == "nobody":
+                continue
+            if os.path.isdir(f"/data/{entry}/models/Qwen2-0.5B-Instruct"):
+                return entry
+    except (FileNotFoundError, PermissionError):
+        pass
+    return os.environ.get("USER", "nobody")
+
+
+_user = _discover_npu_user()
 MODEL_PATH = os.environ.get("MODEL_PATH", f"/data/{_user}/models/Qwen2-0.5B-Instruct")
 print("loading:", MODEL_PATH)
 
