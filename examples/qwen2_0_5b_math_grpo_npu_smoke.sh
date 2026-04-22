@@ -39,6 +39,7 @@ python3 -m verl.trainer.main \
     algorithm.use_kl_loss=false \
     worker.actor.model.model_path="${MODEL_PATH}" \
     worker.actor.global_batch_size=4 \
+    worker.actor.use_torch_compile=false \
     worker.actor.micro_batch_size_per_device_for_update=1 \
     worker.actor.micro_batch_size_per_device_for_experience=2 \
     worker.actor.padding_free=false \
