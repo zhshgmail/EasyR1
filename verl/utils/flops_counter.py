@@ -34,7 +34,9 @@ def get_device_flops(unit: str = "T") -> float:
 
         return number
 
-    device_name = torch.cuda.get_device_name()
+    from .device import get_device_module
+
+    device_name = get_device_module().get_device_name()
     flops = float("inf")  # INF flops for unkown gpu type
     if "H100" in device_name or "H800" in device_name:
         flops = 989e12

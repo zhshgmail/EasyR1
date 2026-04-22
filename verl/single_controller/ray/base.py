@@ -96,9 +96,14 @@ class RayResourcePool(ResourcePool):
             name if name else f"{self.name_prefix}verl_group_{'_'.join([str(count) for count in self._store])}:"
         )
         # print(f"pg_name_prefix = {pg_name_prefix}")
+        from ...utils.device import get_ray_resource_name
+
+        _accel_key = get_ray_resource_name()  # "NPU" on Ascend, "GPU" on CUDA
         pg_scheme = [
             [
-                {"CPU": self.max_colocate_count, "GPU": 1} if self.use_gpu else {"CPU": self.max_colocate_count}
+                {"CPU": self.max_colocate_count, _accel_key: 1}
+                if self.use_gpu
+                else {"CPU": self.max_colocate_count}
                 for _ in range(process_count)
             ]
             for process_count in self._store
@@ -196,7 +201,15 @@ class RayClassWithInitArgs(ClassWithInitArgs):
         options.update(self._options)
 
         if use_gpu:
-            options["num_gpus"] = num_gpus
+            from ...utils.device import get_ray_resource_name
+
+            _accel_key = get_ray_resource_name()
+            if _accel_key == "GPU":
+                # Ray has built-in CUDA sugar via num_gpus.
+                options["num_gpus"] = num_gpus
+            else:
+                # Ray does not auto-detect NPU; use a custom "NPU" resource.
+                options["resources"] = {_accel_key: num_gpus}
 
         if len(self._additional_resource) > 1:
             for k, v in self._additional_resource.items():

@@ -737,8 +737,10 @@ def allgather_dict_tensors(
 
 def all_gather_data_proto(data: DataProto, size: int, group: ProcessGroup) -> None:
     # Note that this is an inplace operator just like torch.distributed.all_gather
+    from .utils.device import get_device_module, get_device_name
+
     prev_device = data.batch.device
-    data.batch = data.batch.cuda(device=torch.cuda.current_device())
+    data.batch = data.batch.to(torch.device(get_device_name(), get_device_module().current_device()))
     data.batch = allgather_dict_tensors(data.batch.contiguous(), size=size, group=group, dim=0)
     data.batch = data.batch.to(prev_device)
     # all gather non_tensor_batch

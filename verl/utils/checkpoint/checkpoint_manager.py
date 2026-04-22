@@ -92,9 +92,11 @@ class BaseCheckpointManager(ABC):
 
     @staticmethod
     def get_rng_state() -> dict[str, Any]:
+        from ..device import get_device_module
+
         rng_state = {
             "cpu": torch.get_rng_state(),
-            "cuda": torch.cuda.get_rng_state(),
+            "cuda": get_device_module().get_rng_state(),
             "numpy": np.random.get_state(),
             "random": random.getstate(),
         }
@@ -102,8 +104,10 @@ class BaseCheckpointManager(ABC):
 
     @staticmethod
     def load_rng_state(rng_state: dict[str, Any]):
+        from ..device import get_device_module
+
         torch.set_rng_state(rng_state["cpu"])
-        torch.cuda.set_rng_state(rng_state["cuda"])
+        get_device_module().set_rng_state(rng_state["cuda"])
         np.random.set_state(rng_state["numpy"])
         random.setstate(rng_state["random"])
 

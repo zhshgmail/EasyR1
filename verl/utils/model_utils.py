@@ -29,9 +29,11 @@ def is_rank0() -> int:
 
 
 def print_gpu_memory_usage(prefix: str = "GPU memory usage") -> None:
-    """Report the current GPU VRAM usage."""
+    """Report the current accelerator memory usage (CUDA VRAM or NPU HBM)."""
     if is_rank0():
-        free_mem, total_mem = torch.cuda.mem_get_info()
+        from .device import get_device_module
+
+        free_mem, total_mem = get_device_module().mem_get_info()
         print(f"{prefix}: {(total_mem - free_mem) / (1024**3):.2f} GB / {total_mem / (1024**3):.2f} GB.")
 
 

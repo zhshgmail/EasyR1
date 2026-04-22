@@ -129,7 +129,13 @@ class Worker(WorkerHelper):
         self._rank = rank
         self._world_size = world_size
 
-        if "AMD" in torch.cuda.get_device_name():
+        # Prevent Ray from clearing ASCEND_RT_VISIBLE_DEVICES on NPU (NPU-BUG-002).
+        os.environ.setdefault("RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO", "0")
+
+        # CUDA AMD rocm shim only applies on CUDA builds; call only if torch.cuda is real.
+        from ...utils.device import is_npu_available
+
+        if not is_npu_available() and torch.cuda.is_available() and "AMD" in torch.cuda.get_device_name():
             os.environ["CUDA_VISIBLE_DEVICES"] = os.getenv("ROCR_VISIBLE_DEVICES")
             os.environ["LOCAL_RANK"] = os.getenv("RAY_LOCAL_RANK")
             cuda_visible_devices = os.getenv("LOCAL_RANK", "0")

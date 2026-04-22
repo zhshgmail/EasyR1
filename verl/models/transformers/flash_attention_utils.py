@@ -23,6 +23,7 @@ import torch.distributed as dist
 from transformers.modeling_flash_attention_utils import _flash_attention_forward, fa_peft_integration_check
 from transformers.utils import is_flash_attn_2_available, is_flash_attn_greater_or_equal_2_10
 
+from ...utils.device import is_npu_available
 from ...utils.ulysses import (
     gather_heads_scatter_seq,
     gather_seq_scatter_heads,
@@ -31,12 +32,30 @@ from ...utils.ulysses import (
 )
 
 
-if is_flash_attn_2_available():
+# Default module-level state — rebind below if a usable FA kernel exists.
+flash_attn_func = None
+flash_attn_varlen_func = None
+_flash_supports_window_size = False
+_flash_supports_deterministic = False
+_flash_deterministic_enabled = os.getenv("FLASH_ATTENTION_DETERMINISTIC", "0") == "1"
+_flash_use_top_left_mask = False
+
+if is_npu_available():
+    # NPU-CP-005: transformers >= 4.57 ships npu_flash_attention that wraps
+    # torch_npu's npu_fusion_attention behind flash-attn-style signatures.
+    from transformers.integrations.npu_flash_attention import (
+        npu_flash_attn_func as flash_attn_func,
+        npu_flash_attn_varlen_func as flash_attn_varlen_func,
+    )
+
+    _flash_supports_window_size = "window_size" in inspect.signature(flash_attn_func).parameters
+    _flash_supports_deterministic = "deterministic" in inspect.signature(flash_attn_func).parameters
+    _flash_use_top_left_mask = False  # NPU FA2 is bottom-right causal by default
+elif is_flash_attn_2_available():
     from flash_attn import flash_attn_func, flash_attn_varlen_func
 
     _flash_supports_window_size = "window_size" in inspect.signature(flash_attn_func).parameters
     _flash_supports_deterministic = "deterministic" in inspect.signature(flash_attn_func).parameters
-    _flash_deterministic_enabled = os.getenv("FLASH_ATTENTION_DETERMINISTIC", "0") == "1"
     _flash_use_top_left_mask = not is_flash_attn_greater_or_equal_2_10()
 
 

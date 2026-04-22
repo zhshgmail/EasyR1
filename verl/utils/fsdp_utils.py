@@ -113,7 +113,9 @@ def offload_fsdp_model(model: FSDP, empty_cache: bool = True):
         assert id(flat_param._local_shard) != id(flat_param.data)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        from .device import get_device_module
+
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -125,8 +127,10 @@ def load_fsdp_model(model: FSDP, empty_cache: bool = True):
         if handle._offload_params:
             continue
 
+        from .device import get_device_name
+
         flat_param = handle.flat_param
-        handle.flat_param_to("cuda", non_blocking=True)
+        handle.flat_param_to(get_device_name(), non_blocking=True)
         # the following still keeps id(._local_shard) != id(.data)
         flat_param._local_shard = flat_param.data
 
@@ -147,7 +151,9 @@ def offload_fsdp_optimizer(optimizer: Optimizer, empty_cache: bool = True):
                     state[key] = value.to("cpu", non_blocking=True)
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        from .device import get_device_module
+
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
@@ -155,12 +161,15 @@ def load_fsdp_optimizer(optimizer: Optimizer, empty_cache: bool = True):
     if not optimizer.state:
         return
 
+    from .device import get_device_name
+
+    _dev = get_device_name()
     for param_group in optimizer.param_groups:
         for param in param_group["params"]:
             state = optimizer.state[param]
             for key, value in state.items():
                 if isinstance(value, torch.Tensor):
-                    state[key] = value.to("cuda", non_blocking=True)
+                    state[key] = value.to(_dev, non_blocking=True)
 
     if empty_cache:
         gc.collect()
@@ -182,17 +191,22 @@ def offload_fsdp_submodule(module: FSDP, empty_cache: bool = True):
         flat_param._local_shard = flat_param.data
 
     if empty_cache:
-        torch.cuda.empty_cache()
+        from .device import get_device_module
+
+        get_device_module().empty_cache()
 
 
 @torch.no_grad()
 def load_fsdp_submodule(module: FSDP, empty_cache: bool = True):
+    from .device import get_device_name
+
+    _dev = get_device_name()
     for handle in _traversal_utils._get_fsdp_handles(module):
         if handle._offload_params:
             continue
 
         flat_param = handle.flat_param
-        handle.flat_param_to("cuda", non_blocking=True)
+        handle.flat_param_to(_dev, non_blocking=True)
         flat_param._local_shard = flat_param.data
 
     if empty_cache:

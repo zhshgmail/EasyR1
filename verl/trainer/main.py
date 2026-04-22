@@ -101,18 +101,31 @@ def main():
     ppo_config.deep_post_init()
 
     if not ray.is_initialized():
-        runtime_env = {
-            "env_vars": {
-                "TOKENIZERS_PARALLELISM": "true",
-                "NCCL_DEBUG": "WARN",
-                "VLLM_LOGGING_LEVEL": "WARN",
-                "TORCH_NCCL_AVOID_RECORD_STREAMS": "1",
-                "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False",
-                "CUDA_DEVICE_MAX_CONNECTIONS": "1",
-                "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
-            }
+        from ..utils.device import get_device_module, is_npu_available
+
+        env_vars = {
+            "TOKENIZERS_PARALLELISM": "true",
+            "NCCL_DEBUG": "WARN",
+            "VLLM_LOGGING_LEVEL": "WARN",
+            "TORCH_NCCL_AVOID_RECORD_STREAMS": "1",
+            "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False",
+            "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+            "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+            # NPU-BUG-002: stop Ray from clearing ASCEND_RT_VISIBLE_DEVICES.
+            "RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO": "0",
         }
-        ray.init(runtime_env=runtime_env)
+        if is_npu_available():
+            # NPU-ENV-002: NZ tensor layout breaks RL rollout weight-sync.
+            env_vars["VLLM_ASCEND_ENABLE_NZ"] = "0"
+        runtime_env = {"env_vars": env_vars}
+
+        init_kwargs = {"runtime_env": runtime_env}
+        if is_npu_available():
+            # Ray doesn't auto-detect NPU; register custom "NPU" resource so
+            # placement groups can allocate chips.
+            n_chips = get_device_module().device_count()
+            init_kwargs["resources"] = {"NPU": n_chips}
+        ray.init(**init_kwargs)
 
     runner = Runner.remote()
     ray.get(runner.run.remote(ppo_config))
