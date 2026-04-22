@@ -50,12 +50,15 @@ def get_dist_backend() -> str:
 
 @lru_cache(maxsize=1)
 def get_default_attn_implementation() -> str:
-    """HF `attn_implementation` name for the active accelerator.
+    """HF ``attn_implementation`` name for the active accelerator.
 
-    On NPU, flash-attn CUDA kernels don't exist; use sdpa (torch_npu dispatches
-    scaled_dot_product_attention to NPU kernels). On CUDA, keep flash_attention_2.
+    On both CUDA and NPU we keep ``flash_attention_2``. For NPU, the EasyR1
+    ulysses monkey-patch registers ``ALL_ATTENTION_FUNCTIONS["flash_attention_2"]``
+    with an NPU-aware forward that calls ``npu_flash_attn_*`` under the hood,
+    so the name is the right discriminator. Using ``sdpa`` on NPU picks a
+    different kernel path with different numerics.
     """
-    return "sdpa" if is_npu_available() else "flash_attention_2"
+    return "flash_attention_2"
 
 
 @lru_cache(maxsize=1)

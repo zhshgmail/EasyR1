@@ -204,7 +204,11 @@ class FSDPWorker(Worker):
 
             self.print_rank0(f"Model config: {self.model_config}")
 
-        if padding_free:
+        # Ulysses patch rewires ``ALL_ATTENTION_FUNCTIONS["flash_attention_2"]``
+        # to an NPU-aware forward on NPU (and handles varlen packing for
+        # padding_free). Apply it unconditionally on NPU so the non-padding_free
+        # path also routes through the NPU fused kernel instead of sdpa.
+        if padding_free or is_npu_available():
             apply_ulysses_patch(self.model_config.model_type)
             self.print_rank0("Ulysses patch applied!")
 
